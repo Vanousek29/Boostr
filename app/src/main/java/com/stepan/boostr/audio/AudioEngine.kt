@@ -21,8 +21,7 @@ import kotlin.math.sqrt
  *   input gain → 10pásmový EQ → 3pásmový kompresor → limiter
  *
  * Jak se hlídá, aby to hudbu neničilo:
- *  - Auto headroom: o kolik EQ nejvíc zesiluje, o tolik se sníží vstup. EQ tak mění barvu zvuku,
- *    ale sám nepřebudí limiter. Hlasitost přidává jen Volume Boost.
+ *  - EQ jen přidává / ubírá svoje pásma, zbytek zvuku nechává být (žádné ztišení celku).
  *  - Kompresor je rozdělený na basy / středy / výšky. Když bouchne basa, ztlumí se jen basy,
  *    ne zpěv (to byla chyba z verze 0.2 – jeden limiter na všechno "polykal" hlas).
  *  - Limiter na konci jen chytá zbylé špičky.
@@ -144,8 +143,9 @@ class AudioEngine(private val context: Context) {
         val eqGains = FloatArray(BANDS) { i ->
             (s.bands.getOrElse(i) { 0f } + BASS_CURVE[i] * bassAmount).coerceIn(-15f, 18f)
         }
-        val inputGain = s.preampDb + s.boostDb - autoHeadroom(eqGains)
-        val compress = s.boostDb > 0f || s.preampDb > 0f
+        val inputGain = s.preampDb + s.boostDb
+        // Kompresor jen když něco zesilujeme – jinak zvuk zůstane úplně nedotčený.
+        val compress = s.boostDb > 0f || s.preampDb > 0f || eqGains.any { it > 0f }
 
         try {
             val eq = DynamicsProcessing.Eq(true, true, BANDS)
@@ -258,7 +258,5 @@ class AudioEngine(private val context: Context) {
             MbcSetting(cutoff = 20000f, attack = 3f, release = 80f),
         )
 
-        /** O kolik ztlumit vstup, aby EQ nepřebuzoval (= nejvyšší kladné zesílení pásma). */
-        fun autoHeadroom(eqGains: FloatArray): Float = eqGains.maxOrNull()?.coerceAtLeast(0f) ?: 0f
     }
 }

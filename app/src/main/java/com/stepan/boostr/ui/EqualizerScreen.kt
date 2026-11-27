@@ -132,12 +132,12 @@ fun EqualizerScreen(state: BoostrState) {
     }
 }
 
-/** Vysvětlí, co dělá auto headroom – stejný výpočet jako v AudioEngine. */
+/** Krátké vysvětlení, co se děje se zesílenými pásmy. */
 private fun headroomText(s: BoostrState): String {
     val maxBand = (s.bands.maxOrNull() ?: 0f).coerceAtLeast(0f)
-    return if (maxBand > 0f) {
-        "Auto headroom ${fmtDb(-maxBand)} dB keeps the EQ from clipping. Loudness comes from Volume Boost."
+    return if (maxBand > 0f || s.boostDb > 0f) {
+        "Boosted bands are only lifted, the rest stays untouched. A per-band compressor keeps them clean."
     } else {
-        "No EQ boost, no headroom needed. Loudness comes from Volume Boost."
+        "Nothing boosted. The sound passes through untouched."
     }
 }
