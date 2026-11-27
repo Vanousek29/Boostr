@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stepan.boostr.BuildConfig
 import com.stepan.boostr.data.BoostrState
 import com.stepan.boostr.data.BoostrStore
 import com.stepan.boostr.data.ProcessingMode
@@ -112,7 +113,7 @@ fun SettingsScreen(state: BoostrState, onBack: () -> Unit) {
 
         SectionLabel("About")
         BCard {
-            AboutRow("Boostr", "Version 1.0.0")
+            AboutRow("Boostr", "Version ${BuildConfig.VERSION_NAME}")
             AboutRow("Spotify setup guide", "Spotify → Settings → Apps → Device Broadcast Status") {
                 val intent = context.packageManager.getLaunchIntentForPackage(SPOTIFY_PACKAGE)
                 if (intent != null) context.startActivity(intent)

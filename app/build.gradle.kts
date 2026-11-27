@@ -12,8 +12,10 @@ android {
         applicationId = "com.stepan.boostr"
         minSdk = 28 // DynamicsProcessing (EQ + limiter) je od Androidu 9
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // Číslo buildu z GitHub Actions → každá verze má vyšší číslo a v Settings poznáš, kterou máš
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = run
+        versionName = "0.2.$run"
     }
 
     signingConfigs {
@@ -43,6 +45,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
