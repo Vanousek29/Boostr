@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tmavé pozadí hned při startu, aby nebliklo bílé okno -->
+    <style name="Theme.Boostr" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/boostr_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <color name="boostr_bg">#FF0E0B16</color>
+    <color name="boostr_accent">#FFA56BFF</color>
+</resources>
