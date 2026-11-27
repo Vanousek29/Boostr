@@ -16,9 +16,9 @@ data class Preset(val name: String, val bands: List<Float>, val builtIn: Boolean
 
 val BUILT_IN_PRESETS = listOf(
     Preset("Flat", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f), builtIn = true),
-    Preset("Bass", listOf(6f, 5f, 4f, 2f, 0f, 0f, 0f, 0f, 0f, 0f), builtIn = true),
-    Preset("Loud", listOf(5f, 4f, 2f, 0f, -1f, 0f, 1f, 3f, 4f, 4f), builtIn = true),
-    Preset("Vocal", listOf(-2f, -2f, -1f, 1f, 3f, 4f, 3f, 2f, 0f, -1f), builtIn = true),
+    Preset("Bass", listOf(5f, 4.5f, 3.5f, 1.5f, 0f, 0f, 0f, 0f, 0f, 0f), builtIn = true),
+    Preset("Loud", listOf(4f, 3f, 1.5f, 0f, -1f, 0f, 1f, 2.5f, 3f, 3f), builtIn = true),
+    Preset("Vocal", listOf(-2f, -2f, -1f, 0.5f, 2f, 3f, 3f, 2f, 0f, -1f), builtIn = true),
 )
 
 enum class EffectId(
@@ -31,7 +31,7 @@ enum class EffectId(
     val percent: Boolean,
 ) {
     BASS("Bass Boost", "Low-end punch", "Strength", 0f, 100f, 1f, true),
-    LOUDNESS("Loudness", "Lifts quiet passages", "Gain", 0f, 10f, 0.5f, false),
+    LOUDNESS("Loudness", "Lifts quiet passages", "Gain", 0f, 6f, 0.5f, false),
     LIMITER("Limiter", "Prevents distortion", "Ceiling", -6f, 0f, 0.1f, false),
     VIRTUALIZER("Virtualizer", "Wider stereo for headphones", "Width", 0f, 100f, 1f, true),
 }
@@ -39,38 +39,57 @@ enum class EffectId(
 data class EffectState(val enabled: Boolean, val value: Float)
 
 enum class ProcessingMode { MUSIC_APPS, GLOBAL }
-enum class ThemeMode { DARK, LIGHT, SYSTEM }
+
+/** Preset, který se sám načte, když se připojí tohle zařízení. */
+data class DeviceAssignment(val deviceKey: String, val deviceName: String, val preset: String)
+
+val DEFAULT_EFFECTS: Map<EffectId, EffectState> = mapOf(
+    EffectId.BASS to EffectState(false, 50f),
+    EffectId.LOUDNESS to EffectState(false, 3f),
+    EffectId.LIMITER to EffectState(true, -1f),
+    EffectId.VIRTUALIZER to EffectState(false, 35f),
+)
 
 data class BoostrState(
     val enabled: Boolean = true,
-    val boostDb: Float = 6f,
+    val boostDb: Float = 3f,
     val preampDb: Float = 0f,
-    val bands: List<Float> = BUILT_IN_PRESETS[1].bands,
-    /** null = EQ was edited by hand ("Custom") */
-    val activePreset: String? = "Bass",
+    val bands: List<Float> = BUILT_IN_PRESETS[0].bands,
+    /** null = EQ byl upraven ručně ("Custom") */
+    val activePreset: String? = "Flat",
     val customPresets: List<Preset> = emptyList(),
-    val effects: Map<EffectId, EffectState> = mapOf(
-        EffectId.BASS to EffectState(true, 60f),
-        EffectId.LOUDNESS to EffectState(true, 4f),
-        EffectId.LIMITER to EffectState(true, -1f),
-        EffectId.VIRTUALIZER to EffectState(false, 35f),
-    ),
+    val effects: Map<EffectId, EffectState> = DEFAULT_EFFECTS,
     val mode: ProcessingMode = ProcessingMode.MUSIC_APPS,
-    val theme: ThemeMode = ThemeMode.DARK,
     val accent: Long = 0xFFA56BFF,
-    val showNotification: Boolean = true,
+    val assignments: List<DeviceAssignment> = emptyList(),
+    val onboardingDone: Boolean = false,
 ) {
     val allPresets: List<Preset> get() = BUILT_IN_PRESETS + customPresets
     val presetLabel: String get() = activePreset ?: "Custom"
+    fun assignmentFor(deviceKey: String?): DeviceAssignment? = assignments.firstOrNull { it.deviceKey == deviceKey }
 }
 
 /**
- * Jediný zdroj pravdy pro celou appku. UI i service čtou [state].
- * V kroku 3 sem přidáme ukládání (DataStore), v kroku 2 ho bude poslouchat audio engine.
+ * Jediný zdroj pravdy pro celou appku. UI, service i dlaždice čtou [state].
+ * Ukládání řeší [Persistence] – stačí na začátku zavolat [init].
  */
 object BoostrStore {
     private val _state = MutableStateFlow(BoostrState())
     val state: StateFlow<BoostrState> = _state.asStateFlow()
+
+    private var persistence: Persistence? = null
+
+    /** Načte uložený stav. Bezpečné volat víckrát (Activity, Service, dlaždice). */
+    fun init(context: android.content.Context) {
+        if (persistence != null) return
+        val p = Persistence(context.applicationContext)
+        persistence = p
+        p.load()?.let { _state.value = it }
+    }
+
+    fun persistNow() {
+        persistence?.save(_state.value)
+    }
 
     fun setEnabled(on: Boolean) = _state.update { it.copy(enabled = on) }
     fun toggle() = _state.update { it.copy(enabled = !it.enabled) }
@@ -91,6 +110,10 @@ object BoostrStore {
     }
 
     fun applyPreset(p: Preset) = _state.update { it.copy(bands = p.bands, activePreset = p.name) }
+
+    fun applyPresetByName(name: String) {
+        _state.value.allPresets.firstOrNull { it.name == name }?.let { applyPreset(it) }
+    }
 
     fun nextPreset() = _state.update { s ->
         val all = s.allPresets
@@ -121,6 +144,7 @@ object BoostrStore {
             s.copy(
                 customPresets = s.customPresets.map { if (it.name == p.name) it.copy(name = clean) else it },
                 activePreset = if (s.activePreset == p.name) clean else s.activePreset,
+                assignments = s.assignments.map { if (it.preset == p.name) it.copy(preset = clean) else it },
             )
         }
         return true
@@ -135,7 +159,16 @@ object BoostrStore {
         else s.copy(
             customPresets = s.customPresets.filterNot { it.name == p.name },
             activePreset = if (s.activePreset == p.name) null else s.activePreset,
+            assignments = s.assignments.filterNot { it.preset == p.name },
         )
+    }
+
+    fun assignPresetToDevice(preset: Preset, deviceKey: String, deviceName: String) = _state.update { s ->
+        s.copy(assignments = s.assignments.filterNot { it.deviceKey == deviceKey } + DeviceAssignment(deviceKey, deviceName, preset.name))
+    }
+
+    fun removeAssignment(deviceKey: String) = _state.update { s ->
+        s.copy(assignments = s.assignments.filterNot { it.deviceKey == deviceKey })
     }
 
     fun setEffectEnabled(id: EffectId, on: Boolean) = _state.update {
@@ -147,9 +180,8 @@ object BoostrStore {
     }
 
     fun setMode(mode: ProcessingMode) = _state.update { it.copy(mode = mode) }
-    fun setTheme(theme: ThemeMode) = _state.update { it.copy(theme = theme) }
     fun setAccent(argb: Long) = _state.update { it.copy(accent = argb) }
-    fun setShowNotification(on: Boolean) = _state.update { it.copy(showNotification = on) }
+    fun setOnboardingDone(done: Boolean) = _state.update { it.copy(onboardingDone = done) }
 
     private fun uniqueName(s: BoostrState, base: String): String {
         var name = base

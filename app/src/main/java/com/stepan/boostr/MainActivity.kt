@@ -34,6 +34,7 @@ import com.stepan.boostr.ui.BoostrTheme
 import com.stepan.boostr.ui.EffectsScreen
 import com.stepan.boostr.ui.EqualizerScreen
 import com.stepan.boostr.ui.HomeScreen
+import com.stepan.boostr.ui.OnboardingScreen
 import com.stepan.boostr.ui.PresetsScreen
 import com.stepan.boostr.ui.SettingsScreen
 
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
 
+        BoostrStore.init(this) // načte uložené nastavení
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -63,9 +66,18 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) { BoostrService.start(context) }
 
             BoostrTheme(accent = Color(state.accent)) {
-                BoostrApp(state)
+                if (state.onboardingDone) {
+                    BoostrApp(state)
+                } else {
+                    OnboardingScreen(onDone = { BoostrStore.setOnboardingDone(true) })
+                }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        BoostrStore.persistNow()
     }
 }
 
@@ -87,7 +99,11 @@ private fun BoostrApp(state: BoostrState) {
     }
 
     if (settingsOpen) {
-        SettingsScreen(state, onBack = { settingsOpen = false })
+        SettingsScreen(
+            state = state,
+            onBack = { settingsOpen = false },
+            onShowGuide = { settingsOpen = false; BoostrStore.setOnboardingDone(false) },
+        )
     } else {
         Scaffold(
             containerColor = BColors.Bg,

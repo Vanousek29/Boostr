@@ -1,5 +1,10 @@
 package com.stepan.boostr.ui
 
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.drawable.Icon as AndroidIcon
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,15 +29,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepan.boostr.BuildConfig
+import com.stepan.boostr.R
 import com.stepan.boostr.data.BoostrState
 import com.stepan.boostr.data.BoostrStore
 import com.stepan.boostr.data.ProcessingMode
-import com.stepan.boostr.data.ThemeMode
-
-private const val SPOTIFY_PACKAGE = "com.spotify.music"
+import com.stepan.boostr.service.BoostrTileService
 
 @Composable
-fun SettingsScreen(state: BoostrState, onBack: () -> Unit) {
+fun SettingsScreen(state: BoostrState, onBack: () -> Unit, onShowGuide: () -> Unit) {
     val context = LocalContext.current
 
     Column(
@@ -79,21 +83,12 @@ fun SettingsScreen(state: BoostrState, onBack: () -> Unit) {
             }
             HorizontalDivider(color = BColors.Border)
             SettingRow("Quick Settings tile", "Toggle effects from the notification shade") {
-                OutlinedButton(onClick = {}, enabled = false) { Text("Add tile") }
+                OutlinedButton(onClick = { requestTile(context) }) { Text("Add tile", color = BColors.Soft) }
             }
         }
 
         SectionLabel("Appearance")
         BCard {
-            Text("Theme", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BColors.Text)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { t ->
-                    PillChip(
-                        label = t.name.lowercase().replaceFirstChar { it.uppercase() },
-                        selected = t == state.theme,
-                    ) { BoostrStore.setTheme(t) }
-                }
-            }
             Text("Accent color", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BColors.Text)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 ACCENTS.forEach { (name, argb) ->
@@ -114,15 +109,36 @@ fun SettingsScreen(state: BoostrState, onBack: () -> Unit) {
         SectionLabel("About")
         BCard {
             AboutRow("Boostr", "Version ${BuildConfig.VERSION_NAME}")
-            AboutRow("Spotify setup guide", "Spotify → Settings → Apps → Device Broadcast Status") {
+            AboutRow("Spotify setup guide", "Spotify → Settings → Apps → Device Broadcast Status", onClick = onShowGuide)
+            AboutRow("Open Spotify", null) {
                 val intent = context.packageManager.getLaunchIntentForPackage(SPOTIFY_PACKAGE)
                 if (intent != null) context.startActivity(intent)
                 else Toast.makeText(context, "Spotify is not installed", Toast.LENGTH_SHORT).show()
             }
-            AboutRow("Open-source licenses", null)
-            AboutRow("Privacy policy", "Nothing leaves your phone")
+            AboutRow("Privacy", "Nothing leaves your phone. No internet permission.")
         }
     }
+}
+
+/** Android 13+: systémový dialog „Přidat dlaždici“. Starší: návod ručně. */
+private fun requestTile(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val sbm = context.getSystemService(StatusBarManager::class.java)
+        if (sbm != null) {
+            sbm.requestAddTileService(
+                ComponentName(context, BoostrTileService::class.java),
+                "Boostr",
+                AndroidIcon.createWithResource(context, R.drawable.ic_stat_boostr),
+                context.mainExecutor,
+            ) { result ->
+                if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                    Toast.makeText(context, "The tile is already in Quick Settings", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
+    }
+    Toast.makeText(context, "Swipe down twice, tap the pencil and drag Boostr into Quick Settings", Toast.LENGTH_LONG).show()
 }
 
 @Composable

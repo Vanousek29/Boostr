@@ -1,5 +1,6 @@
 package com.stepan.boostr.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -7,17 +8,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepan.boostr.data.BUILT_IN_PRESETS
 import com.stepan.boostr.data.BoostrState
 import com.stepan.boostr.data.BoostrStore
+import com.stepan.boostr.data.EngineStatusStore
+import com.stepan.boostr.data.PHONE_SPEAKER
 import com.stepan.boostr.data.Preset
 
 private enum class PresetFilter(val label: String) { ALL("All"), BUILT_IN("Built-in"), CUSTOM("Custom") }
@@ -25,6 +31,10 @@ private enum class PresetFilter(val label: String) { ALL("All"), BUILT_IN("Built
 @Composable
 fun PresetsScreen(state: BoostrState) {
     val accent = MaterialTheme.colorScheme.primary
+    val context = LocalContext.current
+    val status by EngineStatusStore.status.collectAsState()
+    val device = status.device
+
     var filter by remember { mutableStateOf(PresetFilter.ALL) }
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Preset?>(null) }
@@ -70,21 +80,52 @@ fun PresetsScreen(state: BoostrState) {
             PresetRow(
                 preset = p,
                 active = p.name == state.activePreset,
+                deviceName = device.name,
                 onApply = { BoostrStore.applyPreset(p) },
                 onRename = { renaming = p },
                 onDuplicate = { BoostrStore.duplicatePreset(p) },
+                onAssign = {
+                    BoostrStore.assignPresetToDevice(p, device.key, device.name)
+                    BoostrStore.applyPreset(p)
+                    Toast.makeText(context, "${p.name} will load on ${device.name}", Toast.LENGTH_SHORT).show()
+                },
                 onDelete = { BoostrStore.deletePreset(p) },
             )
         }
 
         SectionLabel("Auto-switch by device")
         BCard {
-            Text(
-                "Pick a preset that loads automatically when headphones or a speaker connect.",
-                fontSize = 13.sp,
-                color = BColors.Muted,
-            )
-            Text("Coming soon", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
+            if (state.assignments.isEmpty()) {
+                Text(
+                    "Connect headphones, open a preset's ⋮ menu and tap \"Use on ${device.name}\". " +
+                        "It will load automatically every time that device connects.",
+                    fontSize = 13.sp,
+                    color = BColors.Muted,
+                    lineHeight = 18.sp,
+                )
+            } else {
+                state.assignments.forEach { a ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Headphones, null, tint = BColors.Muted, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(a.deviceName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = BColors.Text)
+                            Text(
+                                if (a.deviceKey == device.key) "On connect · connected now" else "On connect",
+                                fontSize = 12.sp,
+                                color = BColors.Muted,
+                            )
+                        }
+                        BBadge(a.preset, accent.copy(alpha = 0.18f), accent)
+                        IconButton(onClick = { BoostrStore.removeAssignment(a.deviceKey) }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = BColors.Muted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+            if (device.key == PHONE_SPEAKER.key) {
+                Text("Tip: works for the phone speaker too.", fontSize = 12.sp, color = BColors.Muted)
+            }
         }
     }
 
@@ -113,9 +154,11 @@ fun PresetsScreen(state: BoostrState) {
 private fun PresetRow(
     preset: Preset,
     active: Boolean,
+    deviceName: String,
     onApply: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
+    onAssign: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -145,6 +188,10 @@ private fun PresetRow(
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
+                        text = { Text("Use on $deviceName") },
+                        onClick = { menu = false; onAssign() },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Rename") },
                         enabled = !preset.builtIn,
                         onClick = { menu = false; onRename() },
@@ -152,11 +199,6 @@ private fun PresetRow(
                     DropdownMenuItem(
                         text = { Text("Duplicate") },
                         onClick = { menu = false; onDuplicate() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Assign to device… (soon)") },
-                        enabled = false,
-                        onClick = {},
                     )
                     DropdownMenuItem(
                         text = { Text("Delete") },

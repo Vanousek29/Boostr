@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,9 +44,10 @@ import com.stepan.boostr.data.fmtDb
 fun HomeScreen(state: BoostrState, onOpenEq: () -> Unit, onOpenSettings: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val dim = if (state.enabled) 1f else 0.45f
-    val (deviceName, deviceSub) = rememberOutputDevice()
     val status by EngineStatusStore.status.collectAsState()
     val attached = status.attachedTo.isNotEmpty()
+    val device = status.device
+    val assignment = state.assignmentFor(device.key)
 
     Column(
         modifier = Modifier
@@ -95,14 +97,19 @@ fun HomeScreen(state: BoostrState, onOpenEq: () -> Unit, onOpenSettings: () -> U
                     Modifier.size(40.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Headphones, null, tint = accent, modifier = Modifier.size(20.dp))
+                    Icon(
+                        if (device.isHeadphones) Icons.Rounded.Headphones else Icons.Rounded.Speaker,
+                        null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(deviceName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BColors.Text, maxLines = 1)
-                    Text(deviceSub, fontSize = 12.5.sp, color = BColors.Muted)
+                    Text(device.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BColors.Text, maxLines = 1)
+                    Text(device.kind, fontSize = 12.5.sp, color = BColors.Muted)
                 }
-                BBadge("Auto-switch", BColors.Chip, BColors.Soft)
+                if (assignment != null) BBadge("Auto · ${assignment.preset}", accent.copy(alpha = 0.18f), accent)
             }
         }
 

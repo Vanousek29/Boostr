@@ -15,7 +15,7 @@ android {
         // Číslo buildu z GitHub Actions → každá verze má vyšší číslo a v Settings poznáš, kterou máš
         val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = run
-        versionName = "0.2.$run"
+        versionName = "0.3.$run"
     }
 
     signingConfigs {
@@ -33,8 +33,13 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("debug")
         }
+        // Release = zmenšená a zrychlená verze (R8). Podepsaná stejným klíčem jako debug,
+        // takže se dá nainstalovat přes předchozí verze.
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

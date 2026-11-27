@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.sp
 import com.stepan.boostr.data.BoostrState
 import com.stepan.boostr.data.BoostrStore
 import com.stepan.boostr.data.EQ_FREQS
-import com.stepan.boostr.data.EffectId
 import com.stepan.boostr.data.fmtBand
 import com.stepan.boostr.data.fmtDb
 
@@ -133,13 +132,12 @@ fun EqualizerScreen(state: BoostrState) {
     }
 }
 
-/** Celkové zesílení nejhlasitějšího pásma = preamp + boost + nejvyšší kladné pásmo. */
+/** Vysvětlí, co dělá auto headroom – stejný výpočet jako v AudioEngine. */
 private fun headroomText(s: BoostrState): String {
-    val peak = s.preampDb + s.boostDb + (s.bands.maxOrNull() ?: 0f).coerceAtLeast(0f)
-    val limiterOn = s.effects[EffectId.LIMITER]?.enabled == true
-    return when {
-        peak <= 0f -> "Headroom OK · no clipping"
-        limiterOn -> "Peak gain ${fmtDb(peak)} dB · the limiter catches the rest"
-        else -> "Peak gain ${fmtDb(peak)} dB · may distort, turn on the Limiter"
+    val maxBand = (s.bands.maxOrNull() ?: 0f).coerceAtLeast(0f)
+    return if (maxBand > 0f) {
+        "Auto headroom ${fmtDb(-maxBand)} dB keeps the EQ from clipping. Loudness comes from Volume Boost."
+    } else {
+        "No EQ boost, no headroom needed. Loudness comes from Volume Boost."
     }
 }

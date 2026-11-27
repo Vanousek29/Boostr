@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -14,12 +15,15 @@ import android.content.pm.ServiceInfo
 import android.media.audiofx.AudioEffect
 import android.os.Build
 import android.os.IBinder
+import android.service.quicksettings.TileService
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.stepan.boostr.MainActivity
 import com.stepan.boostr.R
 import com.stepan.boostr.audio.AudioEngine
+import com.stepan.boostr.audio.DeviceWatcher
 import com.stepan.boostr.data.BoostrState
 import com.stepan.boostr.data.BoostrStore
 import com.stepan.boostr.data.EngineStatus
@@ -28,10 +32,13 @@ import com.stepan.boostr.data.engineSummary
 import com.stepan.boostr.data.fmtDb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -39,13 +46,15 @@ import kotlinx.coroutines.launch
  * Foreground service – srdce Boostru.
  * - drží audio engine a posílá mu každou změnu nastavení
  * - poslouchá, když přehrávač (Spotify…) otevře nebo zavře audio session
- * - ukazuje ovládací notifikaci
+ * - hlídá sluchátka (auto-switch presetů)
+ * - ukládá nastavení a ukazuje ovládací notifikaci
  */
 @SuppressLint("MissingPermission") // bez POST_NOTIFICATIONS se notifikace jen nezobrazí, service běží dál
 class BoostrService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var engine: AudioEngine
+    private lateinit var devices: DeviceWatcher
     private var started = false
 
     /** Přehrávače posílají tyhle broadcasty, aby se na ně mohly navěsit ekvalizéry. */
@@ -64,10 +73,13 @@ class BoostrService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        BoostrStore.init(this)
         createChannel()
         engine = AudioEngine(this)
+        devices = DeviceWatcher(this)
     }
 
+    @OptIn(FlowPreview::class)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Po každém startForegroundService() musíme zavolat startForeground(), jinak Android appku shodí.
         goForeground()
@@ -90,13 +102,19 @@ class BoostrService : Service() {
                 },
                 ContextCompat.RECEIVER_EXPORTED, // posílají to jiné appky
             )
+            devices.start()
 
             // Každá změna nastavení → do engine
             scope.launch {
                 BoostrStore.state.collect { engine.apply(it) }
             }
 
-            // Notifikace se překreslí jen když se změní něco, co je v ní vidět
+            // Ukládání – až se posuvník přestane hýbat
+            scope.launch {
+                BoostrStore.state.drop(1).debounce(400).collect { BoostrStore.persistNow() }
+            }
+
+            // Notifikace + Quick Settings dlaždice – jen když se změní něco, co je v nich vidět
             scope.launch {
                 BoostrStore.state
                     .map { Triple(it.enabled, it.presetLabel, it.boostDb) }
@@ -104,6 +122,7 @@ class BoostrService : Service() {
                     .combine(EngineStatusStore.status) { _, status -> status }
                     .collect { status ->
                         notificationManager().notify(NOTIFICATION_ID, buildNotification(BoostrStore.state.value, status))
+                        refreshTile()
                     }
             }
         }
@@ -111,10 +130,20 @@ class BoostrService : Service() {
     }
 
     override fun onDestroy() {
-        if (started) runCatching { unregisterReceiver(sessionReceiver) }
+        if (started) {
+            runCatching { unregisterReceiver(sessionReceiver) }
+            devices.stop()
+        }
+        BoostrStore.persistNow()
         scope.cancel()
         engine.release()
         super.onDestroy()
+    }
+
+    private fun refreshTile() {
+        runCatching {
+            TileService.requestListeningState(this, ComponentName(this, BoostrTileService::class.java))
+        }
     }
 
     private fun goForeground() {
@@ -182,8 +211,13 @@ class BoostrService : Service() {
         private const val ACTION_NEXT_PRESET = "com.stepan.boostr.NEXT_PRESET"
         private const val ACTION_BOOST_UP = "com.stepan.boostr.BOOST_UP"
 
+        /** Spustí service. Na pozadí to Android někdy nedovolí – pak nespadneme, jen to zalogujeme. */
         fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, BoostrService::class.java))
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, BoostrService::class.java))
+            } catch (e: Exception) {
+                Log.w("BoostrService", "Could not start service", e)
+            }
         }
     }
 }

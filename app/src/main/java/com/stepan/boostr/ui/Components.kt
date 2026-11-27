@@ -1,7 +1,5 @@
 package com.stepan.boostr.ui
 
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +25,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -375,25 +372,4 @@ fun NameDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-// ---------- výstupní zařízení ----------
-
-/** Jméno a popis aktuálního výstupu. Zatím jen při otevření obrazovky, živě v kroku 5. */
-@Composable
-fun rememberOutputDevice(): Pair<String, String> {
-    val context = LocalContext.current
-    return remember {
-        val am = context.getSystemService(AudioManager::class.java)
-        val devices = am?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) ?: emptyArray()
-        val preferred = listOf(
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP to "Bluetooth",
-            AudioDeviceInfo.TYPE_USB_HEADSET to "USB",
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES to "Wired",
-            AudioDeviceInfo.TYPE_WIRED_HEADSET to "Wired",
-        )
-        preferred.firstNotNullOfOrNull { (type, label) ->
-            devices.firstOrNull { it.type == type }?.let { it.productName.toString() to "$label · Connected" }
-        } ?: ("Phone speaker" to "Built-in")
-    }
 }
