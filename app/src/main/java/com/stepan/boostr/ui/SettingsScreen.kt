@@ -73,8 +73,8 @@ fun SettingsScreen(state: BoostrState, onBack: () -> Unit) {
 
         SectionLabel("Controls")
         BCard {
-            SettingRow("Persistent notification", "Quick controls, keeps Boostr running in the background") {
-                BSwitch(state.showNotification) { BoostrStore.setShowNotification(it) }
+            SettingRow("Persistent notification", "Always on · Android needs it to keep effects running in the background") {
+                BSwitch(checked = true, enabled = false) {}
             }
             HorizontalDivider(color = BColors.Border)
             SettingRow("Quick Settings tile", "Toggle effects from the notification shade") {

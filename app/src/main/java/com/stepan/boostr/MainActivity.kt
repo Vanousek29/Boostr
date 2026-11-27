@@ -59,10 +59,8 @@ class MainActivity : ComponentActivity() {
             val state by BoostrStore.state.collectAsState()
             val context = LocalContext.current
 
-            // Service běží, dokud je zapnutá persistentní notifikace
-            LaunchedEffect(state.showNotification) {
-                if (state.showNotification) BoostrService.start(context) else BoostrService.stop(context)
-            }
+            // Service = audio engine. Musí běžet, aby efekty fungovaly i se zavřenou appkou.
+            LaunchedEffect(Unit) { BoostrService.start(context) }
 
             BoostrTheme(accent = Color(state.accent)) {
                 BoostrApp(state)

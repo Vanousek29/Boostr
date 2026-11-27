@@ -6,9 +6,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.audiofx.AudioEffect
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -16,32 +19,53 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.stepan.boostr.MainActivity
 import com.stepan.boostr.R
+import com.stepan.boostr.audio.AudioEngine
 import com.stepan.boostr.data.BoostrState
 import com.stepan.boostr.data.BoostrStore
+import com.stepan.boostr.data.EngineStatus
+import com.stepan.boostr.data.EngineStatusStore
+import com.stepan.boostr.data.engineSummary
 import com.stepan.boostr.data.fmtDb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Foreground service – drží Boostr naživu na pozadí a ukazuje ovládací notifikaci.
- * V kroku 2 sem přibude audio engine (DynamicsProcessing navěšený na session Spotify).
+ * Foreground service – srdce Boostru.
+ * - drží audio engine a posílá mu každou změnu nastavení
+ * - poslouchá, když přehrávač (Spotify…) otevře nebo zavře audio session
+ * - ukazuje ovládací notifikaci
  */
 @SuppressLint("MissingPermission") // bez POST_NOTIFICATIONS se notifikace jen nezobrazí, service běží dál
 class BoostrService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var observing = false
+    private lateinit var engine: AudioEngine
+    private var started = false
+
+    /** Přehrávače posílají tyhle broadcasty, aby se na ně mohly navěsit ekvalizéry. */
+    private val sessionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val session = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1)
+            val pkg = intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME)
+            when (intent.action) {
+                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> engine.onSessionOpened(session, pkg)
+                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> engine.onSessionClosed(session)
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        engine = AudioEngine(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -54,20 +78,42 @@ class BoostrService : Service() {
             ACTION_BOOST_UP -> BoostrStore.setBoost(BoostrStore.state.value.boostDb + 1f)
         }
 
-        if (!observing) {
-            observing = true
+        if (!started) {
+            started = true
+
+            ContextCompat.registerReceiver(
+                this,
+                sessionReceiver,
+                IntentFilter().apply {
+                    addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+                    addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+                },
+                ContextCompat.RECEIVER_EXPORTED, // posílají to jiné appky
+            )
+
+            // Každá změna nastavení → do engine
+            scope.launch {
+                BoostrStore.state.collect { engine.apply(it) }
+            }
+
+            // Notifikace se překreslí jen když se změní něco, co je v ní vidět
             scope.launch {
                 BoostrStore.state
                     .map { Triple(it.enabled, it.presetLabel, it.boostDb) }
                     .distinctUntilChanged()
-                    .collect { notificationManager().notify(NOTIFICATION_ID, buildNotification(BoostrStore.state.value)) }
+                    .combine(EngineStatusStore.status) { _, status -> status }
+                    .collect { status ->
+                        notificationManager().notify(NOTIFICATION_ID, buildNotification(BoostrStore.state.value, status))
+                    }
             }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        if (started) runCatching { unregisterReceiver(sessionReceiver) }
         scope.cancel()
+        engine.release()
         super.onDestroy()
     }
 
@@ -75,7 +121,12 @@ class BoostrService : Service() {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else 0
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(BoostrStore.state.value), type)
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            buildNotification(BoostrStore.state.value, EngineStatusStore.status.value),
+            type,
+        )
     }
 
     private fun notificationManager(): NotificationManager =
@@ -89,7 +140,7 @@ class BoostrService : Service() {
         notificationManager().createNotificationChannel(channel)
     }
 
-    private fun buildNotification(s: BoostrState): Notification {
+    private fun buildNotification(s: BoostrState, status: EngineStatus): Notification {
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -106,7 +157,7 @@ class BoostrService : Service() {
 
         if (s.enabled) {
             b.setContentTitle("${s.presetLabel} · ${fmtDb(s.boostDb)} dB")
-                .setContentText("Effects on")
+                .setContentText(engineSummary(s, status))
                 .addAction(0, "Turn off", action(ACTION_TOGGLE))
                 .addAction(0, "Next preset", action(ACTION_NEXT_PRESET))
                 .addAction(0, "Boost +1", action(ACTION_BOOST_UP))
@@ -133,10 +184,6 @@ class BoostrService : Service() {
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, BoostrService::class.java))
-        }
-
-        fun stop(context: Context) {
-            context.stopService(Intent(context, BoostrService::class.java))
         }
     }
 }

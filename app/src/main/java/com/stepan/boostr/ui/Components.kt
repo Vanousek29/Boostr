@@ -132,11 +132,12 @@ fun BBadge(text: String, bg: Color, fg: Color) {
 }
 
 @Composable
-fun BSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+fun BSwitch(checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
+        enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = BColors.Thumb,
             checkedTrackColor = accent,

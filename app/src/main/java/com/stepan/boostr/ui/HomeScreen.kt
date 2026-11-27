@@ -29,10 +29,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepan.boostr.data.BoostrState
 import com.stepan.boostr.data.BoostrStore
+import com.stepan.boostr.data.EngineStatusStore
+import com.stepan.boostr.data.engineSummary
 import com.stepan.boostr.data.MAX_BOOST_DB
 import com.stepan.boostr.data.fmtDb
 
@@ -41,6 +44,8 @@ fun HomeScreen(state: BoostrState, onOpenEq: () -> Unit, onOpenSettings: () -> U
     val accent = MaterialTheme.colorScheme.primary
     val dim = if (state.enabled) 1f else 0.45f
     val (deviceName, deviceSub) = rememberOutputDevice()
+    val status by EngineStatusStore.status.collectAsState()
+    val attached = status.attachedTo.isNotEmpty()
 
     Column(
         modifier = Modifier
@@ -72,7 +77,16 @@ fun HomeScreen(state: BoostrState, onOpenEq: () -> Unit, onOpenSettings: () -> U
             }
         }
 
-        PowerButton(on = state.enabled, onToggle = { BoostrStore.toggle() })
+        PowerButton(
+            on = state.enabled,
+            hint = if (state.enabled) engineSummary(state, status) else "Tap to turn Boostr on",
+            hintColor = if (state.enabled && attached) accent else BColors.Muted,
+            onToggle = { BoostrStore.toggle() },
+        )
+
+        if (state.enabled && !attached && status.error == null) {
+            WarningBox("Music already playing? Pause and play it again in Spotify so Boostr can hook in.")
+        }
 
         // Výstupní zařízení
         BCard(Modifier.alpha(dim)) {
@@ -145,7 +159,7 @@ fun HomeScreen(state: BoostrState, onOpenEq: () -> Unit, onOpenSettings: () -> U
 }
 
 @Composable
-private fun PowerButton(on: Boolean, onToggle: () -> Unit) {
+private fun PowerButton(on: Boolean, hint: String, hintColor: Color, onToggle: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val ring by animateColorAsState(if (on) accent else BColors.Outline, label = "ring")
     val iconColor by animateColorAsState(if (on) accent else BColors.Muted, label = "icon")
@@ -207,9 +221,11 @@ private fun PowerButton(on: Boolean, onToggle: () -> Unit) {
             color = iconColor,
         )
         Text(
-            if (on) "Tap to bypass all effects" else "Tap to turn Boostr on",
+            hint,
             fontSize = 13.sp,
-            color = BColors.Muted,
+            color = hintColor,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
 }

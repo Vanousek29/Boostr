@@ -14,7 +14,7 @@ Nové verze se instalují přes starou, není potřeba odinstalovat.
 ## Stav
 
 - [x] Krok 1 – UI podle designu, navigace, foreground service s notifikací
-- [ ] Krok 2 – napojení na Spotify session, EQ + boost + limiter (DynamicsProcessing)
+- [x] Krok 2 – napojení na Spotify session, EQ + boost + limiter (DynamicsProcessing)
 - [ ] Krok 3 – ukládání presetů a nastavení
 - [ ] Krok 4 – efekty, Quick Settings dlaždice
 - [ ] Krok 5 – auto-switch podle sluchátek, globální režim, onboarding
