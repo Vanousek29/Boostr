@@ -15,7 +15,7 @@ android {
         // Číslo buildu z GitHub Actions → každá verze má vyšší číslo a v Settings poznáš, kterou máš
         val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = run
-        versionName = "0.3.$run"
+        versionName = "0.4.$run"
     }
 
     signingConfigs {
