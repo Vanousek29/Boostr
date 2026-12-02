@@ -47,7 +47,7 @@ fun HomeScreen(state: BoostrState, onOpenEq: () -> Unit, onOpenSettings: () -> U
     val status by EngineStatusStore.status.collectAsState()
     val attached = status.attachedTo.isNotEmpty()
     val device = status.device
-    val assignment = state.assignmentFor(device.key)
+    val autoPreset = state.autoPresetFor(device.key, device.name)
 
     Column(
         modifier = Modifier
@@ -109,7 +109,7 @@ fun HomeScreen(state: BoostrState, onOpenEq: () -> Unit, onOpenSettings: () -> U
                     Text(device.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BColors.Text, maxLines = 1)
                     Text(device.kind, fontSize = 12.5.sp, color = BColors.Muted)
                 }
-                if (assignment != null) BBadge("Auto · ${assignment.preset}", accent.copy(alpha = 0.18f), accent)
+                if (autoPreset != null) BBadge("Auto · $autoPreset", accent.copy(alpha = 0.18f), accent)
             }
         }
 

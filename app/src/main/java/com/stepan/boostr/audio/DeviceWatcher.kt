@@ -14,7 +14,7 @@ import com.stepan.boostr.data.PHONE_SPEAKER
 /**
  * Hlídá, kam jde zvuk (sluchátka, reproduktor…).
  * - aktuální zařízení posílá do EngineStatusStore (karta na Home)
- * - při změně zařízení načte preset, který je k němu přiřazený (auto-switch)
+ * - při změně zařízení načte preset, který je k němu přiřazený, nebo preset na tahle sluchátka (auto-switch)
  */
 class DeviceWatcher(context: Context) {
 
@@ -41,7 +41,7 @@ class DeviceWatcher(context: Context) {
         EngineStatusStore.update { it.copy(device = device) }
         if (device.key != lastKey) {
             lastKey = device.key
-            BoostrStore.state.value.assignmentFor(device.key)?.let { BoostrStore.applyPresetByName(it.preset) }
+            BoostrStore.state.value.autoPresetFor(device.key, device.name)?.let { BoostrStore.applyPresetByName(it) }
         }
     }
 

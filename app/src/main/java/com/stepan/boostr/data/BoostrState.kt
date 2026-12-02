@@ -12,14 +12,58 @@ const val MAX_BOOST_DB = 12f
 val EQ_FREQS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 val EQ_FREQS_HZ = listOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
 
-data class Preset(val name: String, val bands: List<Float>, val builtIn: Boolean = false)
+/**
+ * @param matchDevice když se připojí sluchátka, jejichž jméno tohle obsahuje (bez ohledu na velká písmena
+ * a mezery), preset se sám načte – pokud uživatel k zařízení nepřiřadil jiný.
+ */
+data class Preset(
+    val name: String,
+    val bands: List<Float>,
+    val builtIn: Boolean = false,
+    val matchDevice: String? = null,
+)
 
-val BUILT_IN_PRESETS = listOf(
+private val GENERAL_PRESETS = listOf(
     Preset("Flat", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f), builtIn = true),
     Preset("Bass", listOf(5f, 4.5f, 3.5f, 1.5f, 0f, 0f, 0f, 0f, 0f, 0f), builtIn = true),
     Preset("Loud", listOf(4f, 3f, 1.5f, 0f, -1f, 0f, 1f, 2.5f, 3f, 3f), builtIn = true),
     Preset("Vocal", listOf(-2f, -2f, -1f, 0.5f, 2f, 3f, 3f, 2f, 0f, -1f), builtIn = true),
 )
+
+/**
+ * Presety na konkrétní sluchátka.
+ *
+ * CMF Buds 2 Plus – podle měření SoundGuys (B&K 5128): silné sub-basy (20–60 Hz),
+ * ale basa 100–250 Hz propadá → kopák a basová linka zní slabě, i když "hučí".
+ * Navíc výrazný vrchol kolem 2–3 kHz (ostré) a 8 kHz (sykavky).
+ * Preset dorovná propad 100–250 Hz, sub-basy skoro nechá a zkrotí 2 kHz a 8 kHz.
+ * Doporučení: Ultra Bass v Nothing X vypnout nebo na 1, jinak se basa zdvojí.
+ */
+val HEADPHONE_PRESETS = listOf(
+    Preset(
+        "CMF Buds 2 Plus",
+        listOf(1f, 1f, 3f, 1.5f, 0.5f, 0f, -2.5f, 0.5f, -2f, 0f),
+        builtIn = true,
+        matchDevice = "CMF Buds 2 Plus",
+    ),
+    Preset(
+        "CMF Buds 2 Plus Bass",
+        listOf(3f, 4f, 5.5f, 3f, 0.5f, 0f, -2f, 0.5f, -1.5f, 0f),
+        builtIn = true,
+    ),
+)
+
+val BUILT_IN_PRESETS = GENERAL_PRESETS + HEADPHONE_PRESETS
+
+private fun normDevice(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+/** Preset určený pro tahle sluchátka (nejdelší shoda jména vyhrává), nebo null. */
+fun headphonePresetFor(deviceName: String): Preset? {
+    val n = normDevice(deviceName)
+    return HEADPHONE_PRESETS
+        .filter { it.matchDevice != null && n.contains(normDevice(it.matchDevice)) }
+        .maxByOrNull { it.matchDevice!!.length }
+}
 
 enum class EffectId(
     val title: String,
@@ -67,6 +111,10 @@ data class BoostrState(
     val allPresets: List<Preset> get() = BUILT_IN_PRESETS + customPresets
     val presetLabel: String get() = activePreset ?: "Custom"
     fun assignmentFor(deviceKey: String?): DeviceAssignment? = assignments.firstOrNull { it.deviceKey == deviceKey }
+
+    /** Preset, který se má na zařízení sám načíst: ruční přiřazení má přednost, pak preset na tahle sluchátka. */
+    fun autoPresetFor(deviceKey: String, deviceName: String): String? =
+        assignmentFor(deviceKey)?.preset ?: headphonePresetFor(deviceName)?.name
 }
 
 /**
